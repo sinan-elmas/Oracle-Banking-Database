@@ -1,10 +1,13 @@
+
 # Index Coverage Analysis
 
 ## Overview
 
 This document evaluates schema-level index coverage across primary keys, unique constraints, foreign keys, function-based indexes, and application-defined indexes.
 
-The primary objective is to verify whether foreign-key columns are covered by indexes whose leading columns match the foreign-key column order.
+The primary objective is to determine whether foreign-key columns are supported by the leading columns of eligible indexes.
+
+The numerical results presented in this document represent the original analysis snapshot. Current results may differ as the schema and index inventory evolve.
 
 No index, constraint, statistics, or database object was modified during this analysis.
 
@@ -18,9 +21,27 @@ Index and constraint metadata were collected from:
 - `USER_CONSTRAINTS`
 - `USER_CONS_COLUMNS`
 
-Foreign-key coverage was classified as complete only when the full foreign-key column list matched the leading columns of an index in the same order.
+The original analysis used ordered column-list matching to evaluate foreign-key coverage.
 
-Oracle-managed LOB indexes were reported separately and excluded from the application index analysis.
+The revised analysis script uses direct column matching and requires all foreign-key columns to appear within the leading N index columns, where N is the number of foreign-key columns.
+
+The order of foreign-key columns within the leading index columns does not have to match the constraint column order.
+
+The revised foreign-key coverage analysis is limited to:
+
+- NORMAL and FUNCTION-BASED NORMAL indexes
+- Valid indexes
+- Visible indexes
+- Non-partitioned indexes
+- Enabled function-based indexes
+
+Invisible, partitioned, and other index types are outside the defined foreign-key coverage scope and may require separate evaluation.
+
+Both the coverage summary and coverage details queries use the same index eligibility and column-matching criteria.
+
+Constraint counts include enabled and disabled constraints.
+
+LOB and `IOT - TOP` indexes are excluded from the application index analysis. Oracle-managed LOB indexes are reported separately.
 
 ---
 ## Environment
@@ -34,6 +55,8 @@ Oracle-managed LOB indexes were reported separately and excluded from the applic
 ---
 ## Index Coverage Summary
 
+The following results represent the original analysis snapshot.
+
 | Category | Count |
 |---|---:|
 | Primary Key Constraints | 26 |
@@ -45,7 +68,9 @@ Oracle-managed LOB indexes were reported separately and excluded from the applic
 | Oracle-Managed LOB Indexes | 8 |
 | All `USER_INDEXES` Rows | 89 |
 
-The schema contains 81 indexes relevant to application and constraint analysis. The additional eight indexes are Oracle-managed LOB indexes.
+At the time of the original analysis, the schema contained 81 indexes relevant to application and constraint analysis. The additional eight indexes were Oracle-managed LOB indexes.
+
+Function-based and bitmap index categories are included within the application index inventory and may overlap.
 
 ---
 ## Foreign-Key Coverage Summary
@@ -57,7 +82,9 @@ The schema contains 81 indexes relevant to application and constraint analysis. 
 | Uncovered Foreign Keys | 0 |
 | Coverage Rate | 100% |
 
-Every foreign key is covered by an index whose leading columns match the foreign-key column list in the same order.
+All foreign-key constraints satisfied the leading-column matching criteria at the time of the original analysis.
+
+The coverage rate represents structural index coverage within the defined analysis scope. It is not a query performance metric.
 
 ---
 ## Coverage Examples
@@ -72,7 +99,9 @@ Every foreign key is covered by an index whose leading columns match the foreign
 | `TRANSACTIONS` | `FK_TR_TARGET` | `TARGET_ACCOUNT_ID` | `IDX_TR_TARGET_ACCOUNT_ID` |
 | `TRANSACTION_STATUS_HISTORY` | `FK_TRX_STATUS_HIST_TRANSACTION` | `TRANSACTION_ID` | `IDX_TRX_STATUS_HIST_TRANSACTION` |
 
-Primary-key or unique indexes also provide complete foreign-key coverage where the foreign-key column is itself uniquely indexed.
+Primary-key and unique indexes may also provide foreign-key coverage when their leading columns contain all foreign-key columns.
+
+The `COVERING_INDEX` column displays one representative matching index for each covered foreign key. It does not necessarily identify the only matching index or the most efficient index.
 
 ---
 ## Index Structure Summary
@@ -84,9 +113,13 @@ Primary-key or unique indexes also provide complete foreign-key coverage where t
 | Three-Column Indexes | 4 |
 | Total | 81 |
 
-The schema primarily uses single-column indexes for primary keys, unique keys, and foreign-key access paths.
+The original analysis identified a predominance of single-column indexes supporting primary keys, unique keys, and foreign-key access paths.
 
 Composite indexes are used where business uniqueness or reporting requirements involve multiple columns.
+
+For function-based indexes, the index width represents the number of index column metadata entries, including expression-based index columns.
+
+Index width alone is insufficient to determine whether an index is redundant or inefficient.
 
 ---
 ## Function-Based Index
@@ -109,34 +142,44 @@ Foreign-key indexes are not mandatory for Oracle constraint enforcement.
 However, they can provide important operational benefits:
 
 - Faster child-row lookup
-- More efficient joins
+- More efficient joins and filtering
 - Improved parent-key update and delete behavior
-- Reduced locking risk during parent-row modifications
+- Reduced child-table locking risk during parent-key modifications
 - Better support for reporting and transactional queries
 
-The 100% leading-column coverage confirms that the schema's foreign-key indexing strategy is complete.
+The original analysis reported 100% foreign-key leading-column coverage.
+
+However, structural index coverage does not guarantee that the optimizer will use an index for every query.
+
+An uncovered foreign key does not automatically require a new index. Index creation decisions should consider table size, workload characteristics, execution plans, and locking requirements.
 
 ---
 ## Optimization Decision
 
+The following assessment is based on the original analysis snapshot and its defined scope.
+
 | Item | Decision |
 |---|---|
-| Primary-Key Coverage | Complete |
-| Unique-Constraint Coverage | Complete |
-| Foreign-Key Leading-Column Coverage | Complete |
-| Missing Foreign-Key Indexes | None |
-| Additional Foreign-Key Indexes Required | No |
-| Bitmap Indexes Required | No |
-| Index Redesign Required | No |
+| Primary-Key Constraints | Counted |
+| Unique Constraints | Counted |
+| Foreign-Key Leading-Column Coverage | Complete in original snapshot |
+| Missing Foreign-Key Indexes | None identified in original snapshot |
+| Additional Foreign-Key Indexes Required | No evidence identified |
+| Bitmap Indexes Required | No evidence identified |
+| Index Redesign Required | No evidence identified |
 | Oracle-Managed LOB Indexes | Excluded from Application Review |
+
+Primary-key and unique-constraint counts do not independently verify their supporting index coverage.
 
 ---
 ## Conclusion
 
-The Oracle Banking Database schema has complete index coverage for all 28 foreign-key constraints.
+The original Oracle Banking Database index coverage analysis reported leading-column matches for all 28 foreign-key constraints.
 
-Each foreign-key column list is matched by the leading columns of an existing index in the correct order. This supports efficient joins, child-row access, and safer parent-key maintenance operations.
+The schema includes single-column, composite, unique, non-unique, and function-based indexes supporting different application and constraint requirements.
 
-The schema contains a balanced combination of primary-key, unique, foreign-key, composite, and function-based indexes.
+The revised analysis script improves foreign-key coverage evaluation through direct column matching, consistent coverage criteria, and explicit index eligibility checks.
 
-No missing foreign-key index or index coverage defect was identified.
+Structural index coverage provides useful evidence for evaluating schema design but does not independently establish query performance or justify index creation, removal, or redesign.
+
+Current coverage results should be obtained by executing the revised analysis script against the current schema.

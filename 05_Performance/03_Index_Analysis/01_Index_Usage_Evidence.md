@@ -1,3 +1,4 @@
+
 # Index Usage Evidence
 
 ## Overview
@@ -9,6 +10,7 @@ The objective is to identify which indexes have recently appeared in cached exec
 No indexes were created, modified, monitored, or removed during this analysis.
 
 ---
+
 ## Analysis Method
 
 Index usage evidence was collected by examining cached execution plans stored in `V$SQL_PLAN`.
@@ -21,6 +23,7 @@ The analysis compared:
 Only execution plans currently available in the shared pool were evaluated.
 
 ---
+
 ## Environment
 
 | Component | Value |
@@ -30,6 +33,7 @@ Only execution plans currently available in the shared pool were evaluated.
 | Schema | `BANKING_DB` |
 
 ---
+
 ## Summary
 
 | Metric | Value |
@@ -40,6 +44,7 @@ Only execution plans currently available in the shared pool were evaluated.
 | Observation Rate | 22.22% |
 
 ---
+
 ## Key Observations
 
 The following indexes appeared most frequently in cached execution plans:
@@ -58,6 +63,7 @@ The following indexes appeared most frequently in cached execution plans:
 Both primary-key and non-constraint indexes were observed in execution plans, indicating that the optimizer selected the existing indexing strategy where appropriate.
 
 ---
+
 ## Access Path Observations
 
 Observed index access methods include:
@@ -69,6 +75,7 @@ Observed index access methods include:
 `INDEX FAST FULL SCAN` was the most frequently selected access method for analytical SQL reports, while `INDEX RANGE SCAN` and `INDEX UNIQUE SCAN` appeared in selective lookup operations.
 
 ---
+
 ## Interpretation
 
 This report provides evidence of index usage only for SQL statements currently represented in the shared pool.
@@ -82,19 +89,21 @@ Indexes listed as **Not Observed** cannot be classified as unused because:
 Consequently, this report should not be used as the sole basis for removing indexes.
 
 ---
+
 ## Optimization Decision
 
 | Item | Decision |
 |---|---|
 | Index Inventory Valid | Yes |
-| Frequently Used Indexes Identified | Yes |
+| Observed Indexes Identified | Yes |
 | Unused Indexes Proven | No |
 | Index Removal Recommended | No |
 | Additional Monitoring Required | Yes |
 
 ---
+
 ## Conclusion
 
-The collected execution plans confirm that Oracle actively utilizes several primary-key, unique, and non-constraint indexes for the analytical workload.
+The collected execution plans contain references to several primary-key, unique, and non-constraint indexes for the observed workload.
 
 The current shared pool provides useful evidence of index usage; however, a longer observation period would be required before making any decisions regarding unused indexes or index removal.

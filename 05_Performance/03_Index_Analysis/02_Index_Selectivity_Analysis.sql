@@ -1,3 +1,4 @@
+
 -- ============================================================================
 -- Oracle Banking Database
 -- Module       : Performance / Index Analysis
@@ -9,12 +10,80 @@
 -- Version      : 23.26.1.0.0
 -- Schema       : BANKING_DB
 -- ============================================================================
+--
+-- Purpose
+-- -------
+-- 1. Review index selectivity and optimizer statistics.
+-- 2. Compare index clustering factors with table blocks and row counts.
+-- 3. Categorize indexes according to their calculated selectivity ratios.
+--
+-- Usage
+-- -----
+-- Connect as BANKING_DB and execute each query separately, or run the
+-- complete script using a compatible Oracle SQL client.
+--
+-- Important Notes
+-- ---------------
+-- - LOB and IOT - TOP indexes are excluded from this analysis.
+--
+-- - NUM_ROWS, BLOCKS, DISTINCT_KEYS, LEAF_BLOCKS, and CLUSTERING_FACTOR
+--   are optimizer statistics and may not reflect the current data state.
+--
+-- - SELECTIVITY_PERCENT is calculated as:
+--
+--       DISTINCT_KEYS / TABLE_NUM_ROWS * 100
+--
+-- - This ratio measures index key diversity relative to the table row
+--   count. It does not represent the predicate selectivity of a specific
+--   SQL statement.
+--
+-- - Composite index statistics describe distinct key combinations,
+--   rather than the distinct values of individual index columns.
+--
+-- - NULL values, data distribution, and stale statistics may affect
+--   the interpretation of the calculated selectivity ratio.
+--
+-- - Selectivity categories use the following analytical thresholds:
+--
+--       HIGH SELECTIVITY   : >= 90%
+--       MEDIUM SELECTIVITY : >= 10% and < 90%
+--       LOW SELECTIVITY    : < 10%
+--
+--   These thresholds are analytical conventions used by this script,
+--   not official Oracle Optimizer index selection thresholds.
+--
+-- - STATISTICS UNAVAILABLE indicates that the selectivity ratio cannot
+--   be calculated due to missing statistics or a zero table row count.
+--
+-- - High selectivity does not guarantee efficient index access.
+--
+-- - Low selectivity does not automatically indicate an unnecessary
+--   index. Foreign-key and lookup indexes may remain beneficial.
+--
+-- - CLUSTERING_FACTOR should be evaluated relative to TABLE_BLOCKS
+--   and NUM_ROWS.
+--
+-- - A clustering factor closer to the table block count generally
+--   indicates better alignment between index key order and table
+--   row placement.
+--
+-- - A clustering factor closer to the table row count may increase
+--   the cost of accessing multiple table rows through index ROWIDs.
+--
+-- - A high clustering factor alone does not justify an index rebuild.
+--
+-- - Index optimization decisions require additional evidence from
+--   execution plans, predicates, statistics, and actual workloads.
+--
+-- - No index or optimizer statistic is modified by this script.
+--
+-- ============================================================================
 
-SET SQLFORMAT ANSICONSOLE
 SET PAGESIZE 500
-SET LINESIZE 240
+SET LINESIZE 260
 SET FEEDBACK ON
 SET VERIFY OFF
+SET HEADING ON
 SET TRIMSPOOL ON
 SET TAB OFF
 SET SQLBLANKLINES ON
@@ -25,22 +94,13 @@ PROMPT INDEX SELECTIVITY ANALYSIS
 PROMPT ================================================================================
 PROMPT
 
-COLUMN table_name          FORMAT A30
-COLUMN index_name          FORMAT A40
-COLUMN uniqueness          FORMAT A10
-COLUMN status              FORMAT A10
-COLUMN num_rows            FORMAT 999,999,999
-COLUMN distinct_keys       FORMAT 999,999,999
-COLUMN leaf_blocks         FORMAT 999,999
-COLUMN clustering_factor   FORMAT 999,999,999
-COLUMN selectivity_percent FORMAT 990.9999
-
 SELECT
     idx.table_name,
     idx.index_name,
     idx.uniqueness,
     idx.status,
     tbl.num_rows,
+    tbl.blocks AS table_blocks,
     idx.distinct_keys,
     idx.leaf_blocks,
     idx.clustering_factor,
@@ -73,23 +133,14 @@ PROMPT INDEX CATEGORY SUMMARY
 PROMPT ================================================================================
 PROMPT
 
-COLUMN selectivity_category FORMAT A25
-COLUMN index_count          FORMAT 999,999
-
 WITH index_stats AS
 (
     SELECT
-        CASE
-            WHEN tbl.num_rows IS NULL
-              OR idx.distinct_keys IS NULL
-                THEN NULL
-
-            ELSE ROUND(
-                idx.distinct_keys * 100
-                / NULLIF(tbl.num_rows, 0),
-                4
-            )
-        END AS selectivity_percent
+        ROUND(
+            idx.distinct_keys * 100
+            / NULLIF(tbl.num_rows, 0),
+            4
+        ) AS selectivity_percent
 
     FROM user_indexes idx
 
@@ -138,32 +189,5 @@ ORDER BY
         ELSE 5
     END;
 
-PROMPT
-PROMPT ================================================================================
-PROMPT INTERPRETATION NOTES
-PROMPT ================================================================================
-PROMPT
-PROMPT SELECTIVITY_PERCENT is calculated as DISTINCT_KEYS / TABLE_NUM_ROWS * 100.
-PROMPT
-PROMPT High selectivity generally improves index efficiency for selective access.
-PROMPT
-PROMPT Low selectivity does not automatically indicate an unnecessary index.
-PROMPT
-PROMPT Foreign-key and lookup columns commonly exhibit low selectivity.
-PROMPT
-PROMPT CLUSTERING_FACTOR should be evaluated relative to table blocks and rows.
-PROMPT
-PROMPT A clustering factor closer to the table block count generally indicates
-PROMPT better physical row ordering for index range access.
-PROMPT
-PROMPT A clustering factor closer to the table row count may increase the cost
-PROMPT of table access by index ROWID.
-PROMPT
-PROMPT Oracle Cost-Based Optimizer evaluates selectivity together with
-PROMPT cardinality, clustering factor, predicates, and workload characteristics.
-PROMPT
-PROMPT STATISTICS UNAVAILABLE indicates missing table or index statistics.
-PROMPT
-PROMPT No index or optimizer statistic is modified by this script.
 PROMPT
 PROMPT End of index selectivity analysis.

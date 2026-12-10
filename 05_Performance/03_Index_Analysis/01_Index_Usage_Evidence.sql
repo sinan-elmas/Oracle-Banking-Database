@@ -1,21 +1,58 @@
+
 -- ============================================================================
--- Oracle Banking Database
--- Module       : Performance / Index Analysis
--- Script       : 01_Index_Usage_Evidence.sql
--- Purpose      : Identify index usage evidence from currently cached
---                SQL execution plans in the shared pool
--- Scope        : Current schema indexes and current shared pool contents
--- Safety       : Read-only
--- Database     : Oracle AI Database 26ai Enterprise Edition
--- Version      : 23.26.1.0.0
--- Schema       : BANKING_DB
+-- Script Name : 01_Index_Usage_Evidence.sql
+-- Module      : 05_Performance / 03_Index_Analysis
+-- Project     : Oracle Banking Database
+-- Database    : Oracle AI Database 26ai Enterprise Edition
+-- Version     : 23.26.1.0.0
+-- Schema      : BANKING_DB
+-- Tool        : Oracle SQL Developer
+--
+-- Purpose
+--   Collects index reference evidence from SQL execution plans currently
+--   available in the shared pool.
+--
+--   The analysis consists of three sections:
+--     1. Index Usage Evidence Summary
+--     2. Index Usage Evidence Details
+--     3. Observed Index Access Operations
+--
+-- Usage
+--   1. Connect as BANKING_DB.
+--   2. Execute each query individually.
+--   3. Review the overall index observation summary.
+--   4. Examine index properties and constraint relationships.
+--   5. Evaluate observed index access operations.
+--
+-- Important Notes
+--   * LOB and IOT - TOP indexes are excluded from the analysis scope.
+--   * OBSERVED IN SHARED POOL indicates that an index is referenced
+--     by at least one currently cached execution plan.
+--   * NOT OBSERVED does not prove that an index is unused.
+--   * Cached plan references do not prove actual operation execution.
+--   * PLAN_OCCURRENCES and OCCURRENCE_COUNT represent plan records,
+--     not actual index execution counts.
+--   * DISTINCT_SQL_COUNT represents the number of distinct SQL IDs.
+--   * LAST_OBSERVED is derived from associated cursor activity and
+--     does not establish the exact last usage time of an index.
+--   * CONSTRAINT_ROLE and index UNIQUENESS are separate properties.
+--   * Shared pool contents may change due to cursor aging, flushing,
+--     instance restart, or workload activity.
+--   * Results represent the shared pool contents at collection time.
+--   * Index removal decisions require representative workload
+--     observations and additional supporting evidence.
+--   * Constraint-supporting indexes must not be classified as
+--     removable solely from shared pool observations.
+--   * Access to V$SQL and V$SQL_PLAN is required.
+--
+-- Safety: Read-only.
 -- ============================================================================
 
-SET SQLFORMAT ANSICONSOLE
 SET PAGESIZE 500
-SET LINESIZE 240
+SET LINESIZE 260
 SET FEEDBACK ON
 SET VERIFY OFF
+SET HEADING ON
 SET TRIMSPOOL ON
 SET TAB OFF
 SET SQLBLANKLINES ON
@@ -25,13 +62,6 @@ PROMPT =========================================================================
 PROMPT INDEX USAGE EVIDENCE SUMMARY
 PROMPT ================================================================================
 PROMPT
-
-COLUMN schema_name          FORMAT A20
-COLUMN total_indexes        FORMAT 999,999
-COLUMN observed_indexes     FORMAT 999,999
-COLUMN not_observed_indexes FORMAT 999,999
-COLUMN observation_percent  FORMAT 990.00
-COLUMN report_time          FORMAT A20
 
 WITH current_indexes AS
 (
@@ -97,18 +127,6 @@ PROMPT =========================================================================
 PROMPT INDEX USAGE EVIDENCE DETAILS
 PROMPT ================================================================================
 PROMPT
-
-COLUMN table_name         FORMAT A30
-COLUMN index_name         FORMAT A40
-COLUMN index_type         FORMAT A22
-COLUMN constraint_role    FORMAT A16
-COLUMN uniqueness         FORMAT A10
-COLUMN visibility         FORMAT A10
-COLUMN status             FORMAT A10
-COLUMN plan_occurrences   FORMAT 999,999
-COLUMN distinct_sql_count FORMAT 999,999
-COLUMN last_observed      FORMAT A20
-COLUMN observation_status FORMAT A24
 
 WITH constraint_indexes AS
 (
@@ -225,11 +243,6 @@ PROMPT OBSERVED INDEX ACCESS OPERATIONS
 PROMPT ================================================================================
 PROMPT
 
-COLUMN index_name         FORMAT A40
-COLUMN access_operation   FORMAT A32
-COLUMN occurrence_count   FORMAT 999,999
-COLUMN distinct_sql_count FORMAT 999,999
-
 SELECT
     plan.object_name AS index_name,
 
@@ -270,26 +283,5 @@ ORDER BY
     occurrence_count DESC,
     access_operation;
 
-PROMPT
-PROMPT ================================================================================
-PROMPT INTERPRETATION NOTES
-PROMPT ================================================================================
-PROMPT
-PROMPT OBSERVED IN SHARED POOL means the index appears in at least one
-PROMPT currently cached SQL execution plan.
-PROMPT
-PROMPT NOT OBSERVED does not prove that an index is unused.
-PROMPT
-PROMPT Shared pool contents may be aged out, flushed, or changed after
-PROMPT instance restart.
-PROMPT
-PROMPT Constraint indexes must not be classified as removable only from
-PROMPT shared-pool usage observations.
-PROMPT
-PROMPT A reliable unused-index decision requires a representative workload
-PROMPT observation period and stronger evidence.
-PROMPT
-PROMPT No index is created, altered, monitored, disabled, rebuilt, or dropped
-PROMPT by this script.
 PROMPT
 PROMPT End of index usage evidence report.
