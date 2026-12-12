@@ -1,3 +1,4 @@
+
 -- ============================================================================
 -- Script Name : 01_PLSQL_Runtime_Inventory.sql
 -- Module      : 05_Performance / 05_PLSQL_Performance_Review
@@ -6,35 +7,61 @@
 -- Version     : 23.26.1.0.0
 -- Schema      : BANKING_DB
 -- Tool        : Oracle SQL Developer
+-- ============================================================================
 --
 -- Purpose
---   Establishes a read-only PL/SQL inventory before runtime SQL activity and
---   performance assessment.
+--   Establishes a read-only PL/SQL object inventory before SQL activity
+--   analysis and performance assessment.
 --
--- Reports
---   * Package specification and body status
---   * PL/SQL compiler settings
---   * Public subprogram counts
---   * Source-code size indicators
---   * Trigger scope and status
---   * Direct package dependencies
---   * Inventory summary and review flags
+--   The report includes:
+--     * Package specification and body inventory
+--     * Compilation status and PL/SQL compiler settings
+--     * Public subprogram and argument counts
+--     * Source-code size indicators
+--     * Trigger configuration and compilation status
+--     * Direct package dependencies
+--     * Inventory validation against project-specific expected values
+--
+-- Usage
+--   Execute as the BANKING_DB schema owner.
+--   Run the complete script or individual report sections.
 --
 -- Important Notes
---   * Source line and byte counts are maintainability indicators; they do not
---     prove that an object is slow.
+--   * The inventory scope is limited to packages, package bodies, and triggers.
+--     Standalone procedures and functions are not included.
+--   * Source line and byte counts describe stored source code rather than
+--     executed instructions, compiled code size, or runtime performance.
+--   * SOURCE_KB values are calculated using 1024 bytes per unit (KiB).
+--   * Missing source metrics are displayed as zero.
 --   * Public subprogram counts describe exposed APIs, not runtime frequency.
---   * Performance conclusions require runtime evidence from V$SQL or other
---     measured sources.
---   * This script does not execute application procedures or modify objects.
+--   * Overloaded subprograms are counted separately.
+--   * Function return values are excluded from argument counts.
+--   * IN/OUT arguments contribute to both input and output argument counts.
+--   * ENABLED trigger status does not independently establish VALID
+--     compilation status.
+--   * Package specification and body dependencies are grouped by package name.
+--   * Dependency counts represent metadata records, not runtime access counts.
+--   * Dependency analysis covers selected direct dependency types only.
+--     Indirect dependencies and all dynamic SQL references are not captured.
+--   * Compilation error counts represent ERROR messages, not invalid objects.
+--   * Disabled compiler warnings do not establish the absence of potential
+--     warning conditions in the source code.
+--   * Compiler setting checks in the inventory summary cover packages and
+--     package bodies only. Missing settings are reviewed in the detailed
+--     package compilation report.
+--   * Expected inventory values represent the project-specific baseline
+--     and should be reviewed when the schema structure changes.
+--   * REVIEW flags identify metadata conditions that require inspection.
+--   * NO FLAG and PASS results do not establish efficient runtime performance.
+--   * Performance conclusions require representative runtime evidence.
 --
 -- Safety
---   Read-only. No DDL, DML, recompilation, statistics collection, or object
---   modification.
+--   Read-only. No DDL, DML, recompilation, statistics collection, application
+--   procedure execution, or database object modification.
 -- ============================================================================
 
 SET PAGESIZE 500
-SET LINESIZE 220
+SET LINESIZE 260
 SET FEEDBACK ON
 SET VERIFY OFF
 SET HEADING ON
@@ -42,23 +69,9 @@ SET TRIMSPOOL ON
 SET TAB OFF
 SET SQLBLANKLINES ON
 
-COLUMN schema_name          FORMAT A20
-COLUMN object_name          FORMAT A40
-COLUMN object_type          FORMAT A14
-COLUMN status               FORMAT A8
-COLUMN plsql_code_type      FORMAT A15
-COLUMN plsql_optimize_level FORMAT 9
-COLUMN plsql_debug          FORMAT A11
-COLUMN plsql_warnings       FORMAT A30
-COLUMN public_subprograms   FORMAT 999
-COLUMN source_lines         FORMAT 999,999
-COLUMN source_kb            FORMAT 999,990.00
-COLUMN review_flag          FORMAT A18
 
 PROMPT
-PROMPT ================================================================================
-PROMPT PL/SQL RUNTIME INVENTORY - REPORT SCOPE
-PROMPT ================================================================================
+PROMPT === 01. PL/SQL Runtime Inventory - Report Scope ===
 PROMPT
 
 SELECT
@@ -83,10 +96,9 @@ WHERE object_type IN (
     'TRIGGER'
 );
 
+
 PROMPT
-PROMPT ================================================================================
-PROMPT PACKAGE COMPILATION AND COMPILER SETTINGS
-PROMPT ================================================================================
+PROMPT === 02. Package Compilation and Compiler Settings ===
 PROMPT
 
 WITH package_objects AS
@@ -191,27 +203,19 @@ ORDER BY
         ELSE 3
     END;
 
-PROMPT
-PROMPT ================================================================================
-PROMPT PACKAGE API INVENTORY
-PROMPT ================================================================================
-PROMPT
 
-COLUMN package_name        FORMAT A40
-COLUMN subprogram_name     FORMAT A40
-COLUMN subprogram_type     FORMAT A14
-COLUMN overload            FORMAT A8
-COLUMN argument_count      FORMAT 999
-COLUMN in_arguments        FORMAT 999
-COLUMN out_arguments       FORMAT 999
+PROMPT
+PROMPT === 03. Package API Inventory ===
+PROMPT
 
 WITH argument_summary AS
 (
     SELECT
-        package_name,
-        object_name AS subprogram_name,
-        overload,
+        object_id,
+        subprogram_id,
+
         COUNT(*) AS argument_count,
+
         SUM(
             CASE
                 WHEN in_out IN ('IN', 'IN/OUT')
@@ -219,6 +223,7 @@ WITH argument_summary AS
                 ELSE 0
             END
         ) AS in_arguments,
+
         SUM(
             CASE
                 WHEN in_out IN ('OUT', 'IN/OUT')
@@ -226,55 +231,43 @@ WITH argument_summary AS
                 ELSE 0
             END
         ) AS out_arguments
+
     FROM user_arguments
     WHERE package_name IS NOT NULL
       AND data_level = 0
       AND position > 0
+
     GROUP BY
-        package_name,
-        object_name,
-        overload
+        object_id,
+        subprogram_id
 )
 SELECT
     proc.object_name AS package_name,
     proc.procedure_name AS subprogram_name,
-    CASE
-        WHEN proc.procedure_name IS NULL
-            THEN 'PACKAGE'
-        ELSE 'SUBPROGRAM'
-    END AS subprogram_type,
+    'SUBPROGRAM' AS subprogram_type,
     NVL(proc.overload, '-') AS overload,
     NVL(args.argument_count, 0) AS argument_count,
     NVL(args.in_arguments, 0) AS in_arguments,
     NVL(args.out_arguments, 0) AS out_arguments
+
 FROM user_procedures proc
+
 LEFT JOIN argument_summary args
-       ON args.package_name = proc.object_name
-      AND args.subprogram_name = proc.procedure_name
-      AND NVL(args.overload, '#') = NVL(proc.overload, '#')
+       ON args.object_id = proc.object_id
+      AND args.subprogram_id = proc.subprogram_id
+
 WHERE proc.object_type = 'PACKAGE'
   AND proc.procedure_name IS NOT NULL
+
 ORDER BY
     proc.object_name,
     proc.subprogram_id,
     proc.procedure_name;
 
-PROMPT
-PROMPT ================================================================================
-PROMPT TRIGGER INVENTORY
-PROMPT ================================================================================
-PROMPT
 
-COLUMN trigger_name       FORMAT A40
-COLUMN trigger_type       FORMAT A28
-COLUMN triggering_event   FORMAT A30
-COLUMN table_owner        FORMAT A20
-COLUMN table_name         FORMAT A35
-COLUMN base_object_type   FORMAT A18
-COLUMN action_type        FORMAT A12
-COLUMN status             FORMAT A10
-COLUMN source_lines       FORMAT 999,999
-COLUMN source_kb          FORMAT 999,990.00
+PROMPT
+PROMPT === 04. Trigger Inventory ===
+PROMPT
 
 WITH trigger_source AS
 (
@@ -295,29 +288,32 @@ SELECT
     trg.table_name,
     trg.base_object_type,
     trg.action_type,
-    trg.status,
+    trg.status AS trigger_status,
+    obj.status AS compilation_status,
+
     NVL(src.source_lines, 0) AS source_lines,
+
     ROUND(
         NVL(src.source_bytes, 0) / 1024,
         2
     ) AS source_kb
+
 FROM user_triggers trg
+
+LEFT JOIN user_objects obj
+       ON obj.object_name = trg.trigger_name
+      AND obj.object_type = 'TRIGGER'
+
 LEFT JOIN trigger_source src
        ON src.trigger_name = trg.trigger_name
+
 ORDER BY
     trg.trigger_name;
 
-PROMPT
-PROMPT ================================================================================
-PROMPT DIRECT PACKAGE DEPENDENCY INVENTORY
-PROMPT ================================================================================
-PROMPT
 
-COLUMN package_name       FORMAT A40
-COLUMN referenced_owner   FORMAT A20
-COLUMN referenced_name    FORMAT A40
-COLUMN referenced_type    FORMAT A20
-COLUMN dependency_count   FORMAT 999
+PROMPT
+PROMPT === 05. Direct Package Dependency Inventory ===
+PROMPT
 
 SELECT
     name AS package_name,
@@ -349,15 +345,10 @@ ORDER BY
     referenced_owner,
     referenced_name;
 
-PROMPT
-PROMPT ================================================================================
-PROMPT PL/SQL INVENTORY SUMMARY
-PROMPT ================================================================================
-PROMPT
 
-COLUMN metric_name    FORMAT A42
-COLUMN metric_value   FORMAT 999,999
-COLUMN metric_status  FORMAT A12
+PROMPT
+PROMPT === 06. PL/SQL Inventory Summary ===
+PROMPT
 
 WITH metrics AS
 (
@@ -417,6 +408,16 @@ WITH metrics AS
     UNION ALL
 
     SELECT
+        'VALID_TRIGGERS',
+        COUNT(*),
+        7
+    FROM user_objects
+    WHERE object_type = 'TRIGGER'
+      AND status = 'VALID'
+
+    UNION ALL
+
+    SELECT
         'PLSQL_COMPILATION_ERRORS',
         COUNT(*),
         0
@@ -426,6 +427,7 @@ WITH metrics AS
         'PACKAGE BODY',
         'TRIGGER'
     )
+      AND attribute = 'ERROR'
 
     UNION ALL
 
@@ -456,13 +458,17 @@ WITH metrics AS
 SELECT
     metric_name,
     metric_value,
+    expected_value,
+
     CASE
         WHEN metric_value = expected_value
             THEN 'PASS'
         ELSE
             'REVIEW'
     END AS metric_status
+
 FROM metrics
+
 ORDER BY
     CASE metric_name
         WHEN 'PACKAGE_SPECIFICATIONS' THEN 1
@@ -471,20 +477,14 @@ ORDER BY
         WHEN 'VALID_PACKAGE_BODIES' THEN 4
         WHEN 'TRIGGERS' THEN 5
         WHEN 'ENABLED_TRIGGERS' THEN 6
-        WHEN 'PLSQL_COMPILATION_ERRORS' THEN 7
-        WHEN 'LOW_OPTIMIZATION_LEVEL_OBJECTS' THEN 8
-        WHEN 'DEBUG_ENABLED_OBJECTS' THEN 9
+        WHEN 'VALID_TRIGGERS' THEN 7
+        WHEN 'PLSQL_COMPILATION_ERRORS' THEN 8
+        WHEN 'LOW_OPTIMIZATION_LEVEL_OBJECTS' THEN 9
+        WHEN 'DEBUG_ENABLED_OBJECTS' THEN 10
         ELSE 99
     END;
 
-PROMPT
-PROMPT ================================================================================
-PROMPT INTERPRETATION NOTES
-PROMPT ================================================================================
-PROMPT REVIEW flags identify metadata conditions that require inspection.
-PROMPT They do not prove the existence of a runtime performance problem.
-PROMPT Source size and public API counts are inventory characteristics only.
-PROMPT Runtime conclusions must be based on measured SQL execution activity.
-PROMPT
 
-PROMPT End of PL/SQL runtime inventory report
+PROMPT
+PROMPT End of PL/SQL Runtime Inventory Report
+PROMPT
